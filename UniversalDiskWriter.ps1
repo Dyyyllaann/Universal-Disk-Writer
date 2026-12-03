@@ -16,7 +16,7 @@ trap {
 }
 
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    $argsLine = '-NoProfile -STA -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
+    $argsLine = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $PSCommandPath
     Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argsLine
     exit
 }
