@@ -66,7 +66,19 @@
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox"><Grid>
         <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="15"/>
         <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" Margin="12,0,28,0" VerticalAlignment="Center"/>
-        <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}" HorizontalAlignment="Right" Width="27" Background="Transparent" BorderThickness="0"><Path Data="M 0,0 L 7,7 L 14,0" Stroke="{DynamicResource ThemeComboArrowBrush}" StrokeThickness="1.8" HorizontalAlignment="Center" VerticalAlignment="Center"/></ToggleButton>
+        <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}" HorizontalAlignment="Right" Width="27" Background="Transparent" BorderThickness="0">
+          <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="ArrowBackground" Background="Transparent" CornerRadius="0,14,14,0" SnapsToDevicePixels="True">
+              <Path x:Name="ArrowGlyph" Data="M 0,0 L 7,7 L 14,0" Stroke="{DynamicResource ThemeComboArrowBrush}" StrokeThickness="1.8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ArrowBackground" Property="Background" Value="{DynamicResource ThemeComboHoverBrush}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="ArrowBackground" Property="Background" Value="{DynamicResource ThemeComboSelectedBrush}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True"><Setter TargetName="ArrowBackground" Property="Background" Value="{DynamicResource ThemeComboSelectedBrush}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ArrowGlyph" Property="Opacity" Value="0.5"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate></ToggleButton.Template>
+        </ToggleButton>
         <Popup Placement="Bottom" IsOpen="{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent}}" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"><Border Background="{DynamicResource ThemeComboItemBrush}" BorderBrush="{DynamicResource ThemeControlBorderBrush}" BorderThickness="1" CornerRadius="10" Margin="0,4,0,0"><ScrollViewer MaxHeight="200"><ItemsPresenter/></ScrollViewer></Border></Popup>
       </Grid></ControlTemplate></Setter.Value></Setter>
     </Style>
