@@ -58,6 +58,20 @@
         <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChromeBg" Property="Background" Value="{DynamicResource ThemeChromeHoverBrush}"/></Trigger></ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key="OpenLogsButtonStyle" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource ThemeAccentBrush}"/><Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="12,5"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="LogsButtonBg" Background="{TemplateBinding Background}" CornerRadius="11" Padding="{TemplateBinding Padding}">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="LogsButtonBg" Property="Background" Value="{DynamicResource ThemeChromeHoverBrush}"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="LogsButtonBg" Property="Opacity" Value="0.7"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key="ThemeSelectorStyle" TargetType="ComboBox">
       <Setter Property="Foreground" Value="{DynamicResource ThemeTextBrush}"/><Setter Property="Background" Value="{DynamicResource ControlGlass}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource ThemeControlBorderBrush}"/><Setter Property="BorderThickness" Value="1"/>
@@ -157,7 +171,7 @@
               <Button.ContentTemplate><DataTemplate><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Grid Width="56" Height="56" Margin="0,0,22,0"><Ellipse Fill="{DynamicResource ThemeIconLightBrush}"/><Ellipse Width="24" Height="24" Stroke="{DynamicResource ThemeIconDarkBrush}" StrokeThickness="6" HorizontalAlignment="Center" VerticalAlignment="Center"/><Ellipse Width="7" Height="7" Fill="{DynamicResource ThemeIconDarkBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid><TextBlock Text="Write image" VerticalAlignment="Center" FontSize="31" FontWeight="Bold" Foreground="White"/></StackPanel></DataTemplate></Button.ContentTemplate>
             </Button>
             <Border Margin="0,18,0,0" Padding="22,10" CornerRadius="38" BorderBrush="{DynamicResource ThemeControlBorderBrush}" BorderThickness="1.5" Background="{DynamicResource ControlGlass}" Height="69">
-              <Grid><Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="*"/></Grid.RowDefinitions><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Viewbox Width="31" Height="31" Margin="0,0,15,0"><Canvas Width="30" Height="30"><Path Data="M 15,2 L 29,27 L 1,27 Z" Stroke="{DynamicResource ThemeAccentBrush}" StrokeThickness="2.5"/><Path Data="M 15,9 L 15,18 M 15,22 L 15,23" Stroke="{DynamicResource ThemeAccentBrush}" StrokeThickness="2.5" StrokeStartLineCap="Round"/></Canvas></Viewbox><TextBlock x:Name="StatusText" Text="Writing will erase the selected drive." FontSize="20" Foreground="{DynamicResource ThemeTextBrush}" VerticalAlignment="Center"/></StackPanel><ProgressBar x:Name="Progress" Grid.Row="1" Style="{StaticResource GlassProgress}" Visibility="Collapsed"/></Grid>
+              <Grid><Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="*"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Viewbox Grid.Column="0" Width="31" Height="31" Margin="0,0,15,0" VerticalAlignment="Center"><Canvas Width="30" Height="30"><Path Data="M 15,2 L 29,27 L 1,27 Z" Stroke="{DynamicResource ThemeAccentBrush}" StrokeThickness="2.5"/><Path Data="M 15,9 L 15,18 M 15,22 L 15,23" Stroke="{DynamicResource ThemeAccentBrush}" StrokeThickness="2.5" StrokeStartLineCap="Round"/></Canvas></Viewbox><TextBlock x:Name="StatusText" Grid.Column="1" Text="Writing will erase the selected drive." FontSize="20" Foreground="{DynamicResource ThemeTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/><Button x:Name="OpenLogsButton" Grid.Column="2" Content="View logs" Style="{StaticResource OpenLogsButtonStyle}" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip="Open the folder containing write operation logs"/><ProgressBar x:Name="Progress" Grid.Row="1" Grid.ColumnSpan="3" Style="{StaticResource GlassProgress}" Visibility="Collapsed"/></Grid>
             </Border>
           </StackPanel>
         </Border>
