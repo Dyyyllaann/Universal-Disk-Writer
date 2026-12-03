@@ -254,6 +254,8 @@ Add-Type -TypeDefinition $nativeCode -ReferencedAssemblies 'System.dll','System.
 
 $script:disks = @()
 $script:isoPath = ''
+$script:logDirectory = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)) 'UniversalDiskWriter\Logs'
+$script:currentLogPath = $null
 $script:bg = $null
 $script:colors = @{
     window = [System.Drawing.Color]::FromArgb(22, 11, 34)
@@ -270,6 +272,46 @@ function Format-Size([long]$bytes) {
     if ($bytes -ge 1TB) { return ('{0:N2} TB' -f ($bytes / 1TB)) }
     if ($bytes -ge 1GB) { return ('{0:N1} GB' -f ($bytes / 1GB)) }
     return ('{0:N0} MB' -f ($bytes / 1MB))
+}
+
+function Write-OperationLog([string]$level,[string]$message) {
+    if (-not $script:currentLogPath) { return }
+    try {
+        $safeMessage = $message -replace '[\r\n]+',' '
+        $line = ('[{0}] [{1}] {2}{3}' -f [DateTimeOffset]::Now.ToString('o'),$level,$safeMessage,[Environment]::NewLine)
+        [System.IO.File]::AppendAllText($script:currentLogPath,$line,[System.Text.UTF8Encoding]::new($false))
+    } catch { }
+}
+
+function New-OperationLog($disk,[string]$imagePath,$imageInfo) {
+    [void](New-Item -ItemType Directory -Path $script:logDirectory -Force)
+    $stamp = [DateTime]::Now.ToString('yyyyMMdd-HHmmss-fff')
+    $suffix = [Guid]::NewGuid().ToString('N').Substring(0,8)
+    $script:currentLogPath = Join-Path $script:logDirectory ("UniversalDiskWriter-{0}-{1}.log" -f $stamp,$suffix)
+    $letters = if ($disk.Letters.Count) { (($disk.Letters | ForEach-Object { "${_}:" }) -join ', ') } else { 'None' }
+    $model = if ([string]::IsNullOrWhiteSpace($disk.Name)) { 'Unknown model' } else { $disk.Name.Trim() }
+    $markers = @()
+    if ($imageInfo.IsIso9660) { $markers += 'ISO 9660' }
+    if ($imageInfo.HasElTorito) { $markers += 'El Torito' }
+    if ($imageInfo.HasHybridMbr) { $markers += 'Hybrid MBR' }
+    if (-not $markers.Count) { $markers += 'None recognized' }
+    $header = @(
+        'Universal Disk Writer operation log — Beta 1.3'
+        ('Started: {0}' -f [DateTimeOffset]::Now.ToString('o'))
+        ('Image: {0}' -f $imagePath)
+        ('Image size: {0} ({1} bytes)' -f (Format-Size $imageInfo.Size),$imageInfo.Size)
+        ('SHA-256: {0}' -f $imageInfo.Sha256)
+        ('Image markers: {0}' -f ($markers -join ', '))
+        ('Target disk: Disk {0}' -f $disk.Number)
+        ('Model: {0}' -f $model)
+        ('Capacity: {0} ({1} bytes)' -f (Format-Size $disk.Size),$disk.Size)
+        ('Connection: {0}' -f $disk.Bus)
+        ('Drive letters: {0}' -f $letters)
+        ''
+    ) -join [Environment]::NewLine
+    [System.IO.File]::WriteAllText($script:currentLogPath,$header,[System.Text.UTF8Encoding]::new($false))
+    Write-OperationLog 'INFO' 'Preflight passed; user confirmed whole-disk erase.'
+    return $script:currentLogPath
 }
 
 function Get-DriveList {
@@ -302,6 +344,7 @@ $isoDetails = $window.FindName('IsoDetails')
 $browseButton = $window.FindName('BrowseButton')
 $writeButton = $window.FindName('WriteButton')
 $status = $window.FindName('StatusText')
+$openLogsButton = $window.FindName('OpenLogsButton')
 $progress = $window.FindName('Progress')
 $themeSelector = $window.FindName('ThemeSelector')
 $script:themeConfigPath = Join-Path $PSScriptRoot 'config.json'
@@ -382,6 +425,14 @@ $window.FindName('CloseButton').Add_Click({$window.Close()})
 $window.FindName('MinimizeButton').Add_Click({$window.WindowState=[System.Windows.WindowState]::Minimized})
 $window.FindName('MaximizeButton').Add_Click({if($window.WindowState -eq [System.Windows.WindowState]::Maximized){$window.WindowState=[System.Windows.WindowState]::Normal}else{$window.WindowState=[System.Windows.WindowState]::Maximized}})
 $window.FindName('TitleBar').Add_MouseLeftButtonDown({if($_.ClickCount -eq 2){if($window.WindowState -eq [System.Windows.WindowState]::Maximized){$window.WindowState=[System.Windows.WindowState]::Normal}else{$window.WindowState=[System.Windows.WindowState]::Maximized}}else{$window.DragMove()}})
+$openLogsButton.Add_Click({
+    try {
+        [void](New-Item -ItemType Directory -Path $script:logDirectory -Force)
+        Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f $script:logDirectory)
+    } catch {
+        [System.Windows.MessageBox]::Show($window,'Could not open the log folder: ' + $_.Exception.Message,'Log folder unavailable',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Error)|Out-Null
+    }
+})
 
 function Refresh-Drives {
     $selectedNumber = $null
@@ -489,8 +540,20 @@ $worker.add_DoWork({ param($sender,$e)
     $letters = ($job.Disk.Letters -join ';')
     [Environment]::SetEnvironmentVariable(('UDW_VOLUME_LETTERS_' + $job.Disk.Number), $letters, 'Process')
     try {
+        Write-OperationLog 'INFO' ('Writing image to physical disk {0}.' -f $job.Disk.Number)
         [UdwNative]::WriteImage([int]$job.Disk.Number,[string]$job.Path,[Action[long,long]]{param($done,$total)$sender.ReportProgress([int](($done*50)/$total),[pscustomobject]@{Done=$done;Total=$total;Stage='Writing'})},[Func[bool]]{return $sender.CancellationPending})
+        Write-OperationLog 'INFO' 'Write phase completed; beginning read-back verification.'
         [UdwNative]::VerifyImage([int]$job.Disk.Number,[string]$job.Path,[Action[long,long]]{param($done,$total)$sender.ReportProgress(50+[int](($done*50)/$total),[pscustomobject]@{Done=$done;Total=$total;Stage='Verifying'})},[Func[bool]]{return $sender.CancellationPending})
+        Write-OperationLog 'SUCCESS' 'Read-back verification passed; all image bytes match.'
+    } catch {
+        $failure = $_.Exception.GetBaseException()
+        if ($failure -is [System.OperationCanceledException]) {
+            Write-OperationLog 'CANCELLED' $failure.Message
+            $e.Cancel = $true
+        } else {
+            Write-OperationLog 'ERROR' $failure.Message
+            throw
+        }
     }
     finally { [Environment]::SetEnvironmentVariable(('UDW_VOLUME_LETTERS_' + $job.Disk.Number),$null,'Process') }
 })
@@ -503,9 +566,10 @@ $worker.add_ProgressChanged({ param($sender,$e)
 $worker.add_RunWorkerCompleted({ param($sender,$e)
     $writeButton.IsEnabled=$true; $browseButton.IsEnabled=$true; $internalCheck.IsEnabled=$true
     Refresh-Drives
-    if($e.Error){$status.Text='Write failed: '+$e.Error.Exception.Message;[System.Windows.MessageBox]::Show($window,$e.Error.Exception.Message,'Write failed',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Error)|Out-Null}
-    elseif($e.Cancelled){$status.Text='Write cancelled. The disk may contain a partial image.'}
-    else{$progress.Value=100;$status.Text='Write and read-back verification succeeded.';[System.Windows.MessageBox]::Show($window,'The image was written and verified successfully. You can safely eject the drive.','Write complete',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Information)|Out-Null}
+    $status.ToolTip = $script:currentLogPath
+    if($e.Error){$status.Text='Write failed: '+$e.Error.Exception.GetBaseException().Message;[System.Windows.MessageBox]::Show($window,($status.Text + "`r`n`r`nLog: " + $script:currentLogPath),'Write failed',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Error)|Out-Null}
+    elseif($e.Cancelled){$status.Text='Write cancelled. The disk may contain a partial image. Log saved.'}
+    else{$progress.Value=100;$status.Text='Write and read-back verification succeeded. Log saved.';[System.Windows.MessageBox]::Show($window,('The image was written and verified successfully. You can safely eject the drive.`r`n`r`nLog: {0}' -f $script:currentLogPath),'Write complete',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Information)|Out-Null}
 })
 
 function Show-Confirmation($disk,[long]$imageSize){
@@ -536,6 +600,13 @@ $writeButton.Add_Click({
         if ([System.Windows.MessageBox]::Show($window,$warning,'Image preflight warning',[System.Windows.MessageBoxButton]::YesNo,[System.Windows.MessageBoxImage]::Warning) -ne [System.Windows.MessageBoxResult]::Yes) { return }
     }
     if(-not(Show-Confirmation $selected $fileSize)){return}
+    try { $script:currentLogPath = $null; [void](New-OperationLog $selected $script:isoPath $script:imageInfo) }
+    catch {
+        $script:currentLogPath = $null
+        [System.Windows.MessageBox]::Show($window,('Could not create the operation log, so writing was cancelled.`r`n`r`n{0}' -f $_.Exception.Message),'Log unavailable',[System.Windows.MessageBoxButton]::OK,[System.Windows.MessageBoxImage]::Error)|Out-Null
+        return
+    }
+    $status.ToolTip = $script:currentLogPath
     $progress.Value=0;$progress.Visibility=[System.Windows.Visibility]::Visible;$writeButton.IsEnabled=$false;$browseButton.IsEnabled=$false;$internalCheck.IsEnabled=$false;$status.Text='Preparing target drive…'
     $worker.RunWorkerAsync([pscustomobject]@{Disk=$selected;Path=$script:isoPath})
 })
