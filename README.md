@@ -17,6 +17,7 @@ Created by Dylan. This beta uses a themed Windows PowerShell 5.1 and WPF interfa
 - ISO 9660, El Torito, and hybrid MBR preflight indicators plus SHA-256.
 - Selected drive model, capacity, bus type, and mounted drive letters.
 - Read-back verification of the full image after writing.
+- Per-operation logs with the image checksum, target details, timestamps, and final result. Click **View logs** to open the folder at `%LOCALAPPDATA%\UniversalDiskWriter\Logs`.
 - USB drives listed by default; internal drives can be shown from the checkbox.
 - Hidden PowerShell console at startup and after the administrator relaunch.
 
