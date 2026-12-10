@@ -283,6 +283,18 @@ function Write-OperationLog([string]$level,[string]$message) {
     } catch { }
 }
 
+function New-InspectionLog([string]$imagePath) {
+    [void](New-Item -ItemType Directory -Path $script:logDirectory -Force)
+    $stamp = [DateTime]::Now.ToString('yyyyMMdd-HHmmss-fff')
+    $suffix = [Guid]::NewGuid().ToString('N').Substring(0,8)
+    $script:currentLogPath = Join-Path $script:logDirectory ("UniversalDiskWriter-ISOCheck-{0}-{1}.log" -f $stamp,$suffix)
+    $started = [DateTimeOffset]::Now.ToString('o')
+    $header = "Universal Disk Writer ISO inspection log — Beta 1.3`r`nStarted: $started`r`nImage: $imagePath`r`n`r`n"
+    [System.IO.File]::WriteAllText($script:currentLogPath,$header,[System.Text.UTF8Encoding]::new($false))
+    Write-OperationLog 'INFO' 'ISO structure scan and SHA-256 calculation started.'
+    return $script:currentLogPath
+}
+
 function New-OperationLog($disk,[string]$imagePath,$imageInfo) {
     [void](New-Item -ItemType Directory -Path $script:logDirectory -Force)
     $stamp = [DateTime]::Now.ToString('yyyyMMdd-HHmmss-fff')
@@ -503,7 +515,12 @@ $inspectWorker.add_RunWorkerCompleted({ param($sender,$e)
     if ($e.Error) {
         $script:imageInfo = $null
         $isoDetails.Text = 'Could not inspect this image.'
-        $status.Text = 'ISO inspection failed: ' + $e.Error.Exception.Message
+        $baseError = $e.Error.Exception.GetBaseException()
+        Write-OperationLog 'ERROR' ('ISO inspection failed ({0}): {1}' -f $baseError.GetType().FullName,$baseError.Message)
+        Write-OperationLog 'DETAIL' $e.Error.ToString()
+        $status.Text = 'ISO inspection failed: ' + $baseError.Message
+        $status.ToolTip = ($status.Text + "`r`n`r`nFull details: " + $script:currentLogPath)
+        $isoDetails.ToolTip = $status.ToolTip
     } else {
         $script:imageInfo = $e.Result
         $markers = @()
@@ -512,7 +529,9 @@ $inspectWorker.add_RunWorkerCompleted({ param($sender,$e)
         if ($script:imageInfo.HasHybridMbr) { $markers += 'Hybrid MBR' }
         if (-not $markers.Count) { $markers = @('No recognized ISO/boot markers') }
         $isoDetails.Text = ('{0}  •  {1}  •  SHA-256 {2}' -f (Format-Size $script:imageInfo.Size),($markers -join ', '),$script:imageInfo.Sha256)
-        $isoDetails.ToolTip = $isoDetails.Text
+        Write-OperationLog 'SUCCESS' ('ISO inspection completed. Size={0}; markers={1}; SHA-256={2}' -f $script:imageInfo.Size,($markers -join ', '),$script:imageInfo.Sha256)
+        $status.ToolTip = $script:currentLogPath
+        $isoDetails.ToolTip = ($isoDetails.Text + "`r`nLog: " + $script:currentLogPath)
         $isoBox.ToolTip = $script:isoPath
         Update-PreflightStatus
     }
@@ -528,7 +547,16 @@ $browseButton.Add_Click({
         $isoDetails.Text = 'Inspecting ISO structure and computing SHA-256…'
         $script:inspectionPending = $true; $browseButton.IsEnabled = $false; $writeButton.IsEnabled = $false
         $progress.Value = 0; $progress.Visibility = [System.Windows.Visibility]::Visible
-        $status.Text = 'Inspecting ISO…'
+        try {
+            $script:currentLogPath = $null
+            [void](New-InspectionLog $dialog.FileName)
+            $status.ToolTip = $script:currentLogPath
+            $status.Text = 'Inspecting ISO… Log started.'
+        } catch {
+            $script:currentLogPath = $null
+            $status.Text = 'Inspecting ISO… (could not create diagnostic log)'
+            $status.ToolTip = $_.Exception.Message
+        }
         $inspectWorker.RunWorkerAsync($dialog.FileName)
     }
 })
